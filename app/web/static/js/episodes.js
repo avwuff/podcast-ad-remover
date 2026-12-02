@@ -24,10 +24,11 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
         isLoading = true;
         const grid = document.getElementById('episodes-grid');
         const count = document.getElementById('episode-count');
-        const button = document.getElementById('load-more-btn');
+        const retry = document.getElementById('episodes-retry-btn');
         grid.setAttribute('aria-busy', 'true');
-        if (button) button.disabled = true;
+        if (retry) retry.hidden = true;
         if (count) count.textContent = 'Loading episodes…';
+        setSentinelStatus('Loading more episodes…');
         const params = new URLSearchParams({limit: pageSize, offset: reset ? 0 : currentOffset, search: currentSearchTerm, filter: currentFilter});
         try {
             const response = await fetch(`/api/subscriptions/${subscriptionId}/episodes?${params}`, {signal: controller.signal, headers: {Accept: 'application/json'}});
@@ -45,33 +46,92 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
             for (const checkbox of grid.querySelectorAll('.episode-checkbox')) checkbox.checked = selected.has(checkbox.value);
             updateBatchActions();
             if (count) count.textContent = `Showing ${currentOffset} of ${totalEpisodes} matching episodes`;
-            const more = document.getElementById('load-more-container');
-            if (more) more.style.display = data.has_more ? 'flex' : 'none';
-            const moreCount = document.getElementById('load-more-count');
-            if (moreCount) moreCount.textContent = `${currentOffset} of ${totalEpisodes}`;
+            hasMore = Boolean(data.has_more);
+            loadFailed = false;
+            const sentinel = document.getElementById('episodes-sentinel');
+            if (sentinel) sentinel.hidden = !hasMore;
         } catch (error) {
             if (error.name !== 'AbortError' && sequence === pageSequence) {
                 retryReset = reset;
-                if (count) count.textContent = 'Could not load episodes. Your current results are kept. Use Load more to retry.';
+                loadFailed = true;
+                if (count) count.textContent = 'Could not load episodes. Your current results are kept.';
                 appToast(error.message, {type: 'error'});
-                const more = document.getElementById('load-more-container');
-                if (more) more.style.display = 'flex';
+                const sentinel = document.getElementById('episodes-sentinel');
+                if (sentinel) sentinel.hidden = false;
+                setSentinelStatus('Could not load more episodes.');
+                if (retry) retry.hidden = false;
             }
         } finally {
             if (sequence === pageSequence) {
                 isLoading = false;
                 grid.setAttribute('aria-busy', 'false');
-                if (button) button.disabled = false;
+                // If the next page's trigger point is still in range (a tall
+                // window or short cards), keep loading until it is not.
+                if (!loadFailed) watchSentinel();
             }
         }
     }
 
+    // Infinite scroll: load the next page while the sentinel below the grid is
+    // still well below the viewport, so new cards are ready before they show.
+    let hasMore = document.getElementById('episodes-sentinel')?.dataset.hasMore === 'true';
+    let loadFailed = false;
+    let sentinelObserver = null;
+    function setSentinelStatus(text) {
+        const status = document.getElementById('episodes-sentinel-status');
+        if (status) status.textContent = text;
+    }
+    function watchSentinel() {
+        const sentinel = document.getElementById('episodes-sentinel');
+        if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+        if (!sentinelObserver) {
+            sentinelObserver = new IntersectionObserver(entries => {
+                if (entries.some(entry => entry.isIntersecting) && hasMore && !isLoading && !loadFailed) {
+                    fetchEpisodePage(false);
+                }
+            }, {rootMargin: '0px 0px 1200px 0px'});
+        }
+        // Observing again reports the current position, which an observer
+        // otherwise only does when the sentinel crosses the margin.
+        sentinelObserver.unobserve(sentinel);
+        sentinelObserver.observe(sentinel);
+    }
+
     function loadMoreEpisodes() { return fetchEpisodePage(retryReset); }
+
+    // Re-render the named cards in place, so the list keeps its length and
+    // scroll position after an action on a few episodes.
+    async function refreshCards(ids) {
+        const wanted = [...new Set(ids.map(String))].filter(id => document.getElementById(`card-${id}`));
+        for (let i = 0; i < wanted.length; i += 100) {
+            const chunk = wanted.slice(i, i + 100);
+            const response = await fetch(`/api/subscriptions/${subscriptionId}/episodes/cards?ids=${chunk.join(',')}`, {headers: {Accept: 'application/json'}});
+            if (!response.ok) throw new Error('Could not refresh episodes. Reload the page to see the latest state.');
+            const data = await response.json();
+            for (const [id, html] of Object.entries(data.cards || {})) {
+                const old = document.getElementById(`card-${id}`);
+                if (!old) continue;
+                const template = document.createElement('template');
+                template.innerHTML = html.trim();
+                const card = template.content.firstElementChild;
+                if (!card) continue;
+                const checked = old.querySelector('.episode-checkbox')?.checked;
+                const expanded = old.classList.contains('expanded');
+                old.replaceWith(card);
+                const checkbox = card.querySelector('.episode-checkbox');
+                if (checkbox) checkbox.checked = Boolean(checked);
+                if (expanded) toggleDescription(id);
+                formatEpisodeDates(card);
+            }
+        }
+        updateBatchActions();
+    }
     function performServerSearch(term) {
         currentSearchTerm = term.trim();
         return fetchEpisodePage(true);
     }
     document.addEventListener('DOMContentLoaded', () => {
+        watchSentinel();
         const input = document.getElementById('episode-search');
         input?.addEventListener('input', () => {
             clearTimeout(searchDebounceTimer);
@@ -134,25 +194,47 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
         return data;
     }
 
+    // Statuses that show the per-card Download button.
+    const DOWNLOADABLE_STATUSES = ['unprocessed', 'ignored'];
+    const BATCH_ACTIONS = {
+        reprocess: {verb: 'Reprocess', url: id => `/api/episodes/${id}/reprocess`},
+        ignore: {verb: 'Ignore and remove files for', url: id => `/api/episodes/${id}/ignore`, danger: true},
+        download: {verb: 'Download and process', url: id => `/episodes/${id}/download`,
+            eligible: checkbox => DOWNLOADABLE_STATUSES.includes(checkbox.closest('.episode-card')?.dataset.status)},
+    };
+
     async function batchAction(action) {
-        const ids = Array.from(document.querySelectorAll('.episode-checkbox:checked'), cb => cb.value);
-        if (!ids.length || !await appConfirm(`${action === 'ignore' ? 'Ignore and remove files for' : 'Reprocess'} ${ids.length} episode(s)?`, {danger: action === 'ignore'})) return;
-        let completed = 0;
+        const spec = BATCH_ACTIONS[action];
+        const selected = Array.from(document.querySelectorAll('.episode-checkbox:checked'));
+        const eligible = spec.eligible ? selected.filter(spec.eligible) : selected;
+        const skipped = selected.length - eligible.length;
+        if (!selected.length) return;
+        if (!eligible.length) {
+            appToast('None of the selected episodes can be downloaded. Only episodes that are not downloaded yet can be.', {type: 'error'});
+            return;
+        }
+        const note = skipped ? ` ${skipped} selected episode(s) are already downloaded or in progress and will be skipped.` : '';
+        if (!await appConfirm(`${spec.verb} ${eligible.length} episode(s)?${note}`, {danger: Boolean(spec.danger)})) return;
+        const ids = eligible.map(cb => cb.value);
+        const done = [];
         const failed = [];
         for (const id of ids) {
             try {
-                await managementRequest(`/api/episodes/${id}/${action}`);
+                await managementRequest(spec.url(id));
                 const checkbox = document.querySelector(`.episode-checkbox[value="${id}"]`);
                 if (checkbox) checkbox.checked = false;
-                completed++;
+                done.push(id);
             } catch (error) { failed.push(`${id}: ${error.message}`); }
         }
-        appToast(`${completed} succeeded; ${failed.length} failed.${failed.length ? ' Failed items remain selected. ' + failed.join('; ') : ''}`, {type: failed.length ? 'error' : 'success', timeout: 10000});
-        if (failed.length) updateBatchActions();
-        else await fetchEpisodePage(true);
+        const skippedText = skipped ? ` ${skipped} skipped.` : '';
+        appToast(`${done.length} succeeded; ${failed.length} failed.${skippedText}${failed.length ? ' Failed items remain selected. ' + failed.join('; ') : ''}`, {type: failed.length ? 'error' : 'success', timeout: 10000});
+        try { await refreshCards(done); }
+        catch (error) { appToast(error.message, {type: 'error'}); }
+        updateBatchActions();
     }
     function batchReprocess() { return batchAction('reprocess'); }
     function batchDelete() { return batchAction('ignore'); }
+    function batchDownload() { return batchAction('download'); }
 
     function filterEpisodes(filter) {
         currentFilter = filter || localStorage.getItem('episode-filter-preference') || 'all';
@@ -199,7 +281,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
         try {
             await managementRequest(url, method);
             appToast(message, {type: 'success'});
-            await fetchEpisodePage(true);
+            await refreshCards([id]);
         } catch (error) { appToast(error.message, {type: 'error'}); }
         finally { card?.setAttribute('aria-busy', 'false'); }
     }
@@ -303,7 +385,12 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
             if (timeLeft <= 0) {
                 localStorage.setItem('episodes-refresh-enabled', toggle.checked);
                 localStorage.setItem('episodes-refresh-interval', intervalInput.value);
-                fetchEpisodePage(true);
+                // Refresh the in-progress cards in place, so the list does
+                // not jump back to the top while you are scrolled down it.
+                const active = Array.from(document.querySelectorAll('.episode-card'))
+                    .filter(card => ['pending', 'processing', 'rate_limited'].includes(card.dataset.status))
+                    .map(card => card.id.replace('card-', ''));
+                refreshCards(active).catch(() => {});
                 timeLeft = Number(intervalInput.value) || 30;
             } else { countdownDisplay.textContent = timeLeft + 's'; }
         }

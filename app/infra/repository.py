@@ -806,6 +806,18 @@ class EpisodeRepository:
         with get_db_connection() as conn:
             return conn.execute(f'SELECT * FROM episodes WHERE {where} ORDER BY pub_date DESC, id DESC LIMIT ? OFFSET ?', (*params, max(1, min(100, limit)), max(0, offset))).fetchall()
 
+    def get_by_subscription_ids(self, subscription_id: int, episode_ids: list) -> list:
+        """Return the named episodes of one subscription, newest first."""
+        ids = [int(i) for i in episode_ids][:100]
+        if not ids:
+            return []
+        marks = ','.join('?' * len(ids))
+        with get_db_connection() as conn:
+            return conn.execute(
+                f'SELECT * FROM episodes WHERE subscription_id = ? AND id IN ({marks}) ORDER BY pub_date DESC, id DESC',
+                (subscription_id, *ids),
+            ).fetchall()
+
     def count_by_subscription(self, subscription_id: int, search: str = None, filter: str = 'all') -> int:
         where, params = self._episode_filter(subscription_id, search, filter)
         with get_db_connection() as conn:

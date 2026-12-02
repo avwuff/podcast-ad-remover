@@ -2752,6 +2752,29 @@ async def get_subscription_episodes_api(request: Request, id: int, limit: int = 
         "subscription_slug": sub.slug
     }
 
+@router.get("/api/subscriptions/{id}/episodes/cards")
+async def get_subscription_episode_cards_api(request: Request, id: int, ids: str = '', user = Depends(require_auth)):
+    """Render named episode cards so the page can update them in place."""
+    sub = sub_repo.get_by_id(id)
+    if not sub:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    try:
+        episode_ids = [int(part) for part in ids.split(',') if part.strip()]
+    except ValueError:
+        raise HTTPException(422, 'Invalid episode ids')
+    if not episode_ids or len(episode_ids) > 100:
+        raise HTTPException(422, 'Give between 1 and 100 episode ids')
+    can_manage = _can_manage_subscription(user, sub)
+    template = templates.get_template('_episode_cards.html')
+    cards = {
+        str(ep['id']): template.render(
+            request=request, episodes=[ep], format_duration=format_duration,
+            can_manage_subscription=can_manage,
+        )
+        for ep in ep_repo.get_by_subscription_ids(id, episode_ids)
+    }
+    return {"cards": cards}
+
 @router.post("/subscriptions/{id}/settings")
 async def update_settings(
     id: int,

@@ -52,6 +52,43 @@ async function run() {
   w.toggleProcessingSettings(toggle);
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(w.document.getElementById('action-sheet').tagName, 'DIALOG');
+
+  // The list uses infinite scroll, not a Load More button.
+  assert(!w.document.getElementById('load-more-btn'));
+  assert(w.document.getElementById('episodes-sentinel'));
+
+  // Batch download sends only not-downloaded episodes, then updates their
+  // cards in place instead of reloading the list from the top.
+  const grid = w.document.getElementById('episodes-grid');
+  grid.replaceChildren();
+  for (const [id, status] of [[90, 'completed'], [91, 'unprocessed']]) {
+    const card = originalCard.cloneNode(true);
+    card.id = `card-${id}`;
+    card.dataset.status = status;
+    card.querySelector('.episode-checkbox').value = String(id);
+    card.querySelector('.episode-checkbox').checked = true;
+    grid.appendChild(card);
+  }
+  const refreshed = originalCard.cloneNode(true);
+  refreshed.id = 'card-91';
+  refreshed.dataset.status = 'pending';
+  refreshed.querySelector('[data-description-toggle]').textContent = 'Refreshed';
+  calls.length = 0;
+  messages.length = 0;
+  w.fetch = async (url, options) => {
+    calls.push({url, options});
+    if (url.includes('/episodes/cards')) return Response.json({cards: {91: refreshed.outerHTML}});
+    return Response.json({status: 'queued'});
+  };
+  await w.batchDownload();
+  const posted = calls.filter(c => c.options?.method === 'POST').map(c => c.url);
+  assert.deepEqual(posted, ['/episodes/91/download']);
+  assert(calls.some(c => c.url.includes('/episodes/cards?ids=91')));
+  assert(!calls.some(c => /\/episodes\?/.test(c.url)), 'list must not be reloaded');
+  assert.equal(grid.children.length, 2);
+  assert.equal(grid.children[1].dataset.status, 'pending');
+  assert(grid.children[1].textContent.includes('Refreshed'));
+  assert(messages.some(m => m.includes('1 succeeded') && m.includes('1 skipped')));
   dom.window.close();
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

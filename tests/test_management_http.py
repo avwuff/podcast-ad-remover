@@ -151,6 +151,20 @@ def test_paginated_cards_share_safe_markup_and_read_only_controls(populated_clie
     assert 'onclick="downloadEpisode' not in html and 'onclick="deleteEpisode' not in html
 
 
+def test_episode_cards_render_named_cards_of_one_subscription(populated_client):
+    with get_db_connection() as conn:
+        conn.execute("INSERT INTO subscriptions (id,feed_url,title,slug,owner_user_id) VALUES (95,'https://example.com/other','Other','other',91)")
+        conn.execute("INSERT INTO episodes (id,subscription_id,guid,title,original_url,status) VALUES (95,95,'x','Other show','https://example.com/x','unprocessed')")
+        conn.execute('UPDATE episodes SET title=? WHERE id=91', ('<b>Two</b>',))
+        conn.commit()
+    cards = populated_client.get('/api/subscriptions/90/episodes/cards?ids=91,95').json()['cards']
+    assert list(cards) == ['91']
+    assert 'id="card-91"' in cards['91'] and '&lt;b&gt;Two&lt;/b&gt;' in cards['91']
+    for ids in ['', 'x', ','.join(str(i) for i in range(101))]:
+        assert populated_client.get(f'/api/subscriptions/90/episodes/cards?ids={ids}').status_code == 422
+    assert populated_client.get('/api/subscriptions/999/episodes/cards?ids=1').status_code == 404
+
+
 def test_filter_and_search_apply_before_pagination(populated_client):
     with get_db_connection() as conn:
         for i in range(100, 650):

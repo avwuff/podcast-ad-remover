@@ -521,21 +521,10 @@
     {% include "_episode_cards.html" %}
 </div>
 
-<!-- Load More Button -->
-<div id="load-more-container" class="flex justify-center mt-8 mb-12" {% if not has_more %}style="display:none"{% endif %}>
-    <button id="load-more-btn" onclick="loadMoreEpisodes()"
-        class="px-8 py-4 rounded-2xl bg-surface-base border border-ink/10 hover:border-primary-500/50 hover:bg-primary-500/10 transition-all duration-300 flex items-center gap-3 group">
-        <svg class="w-5 h-5 text-text-muted group-hover:text-link transition-colors" fill="none"
-            stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-        </svg>
-        <span class="text-sm font-bold text-text-secondary group-hover:text-text-primary transition-colors">
-            Load More Episodes
-        </span>
-        <span id="load-more-count" class="text-xs font-semibold text-text-muted bg-ink/5 px-2 py-1 rounded-full">
-            {{ episodes|length }} of {{ total_episodes }}
-        </span>
-    </button>
+<!-- Infinite scroll: more episodes load as this comes near the viewport -->
+<div id="episodes-sentinel" class="flex flex-col items-center gap-3 mt-8 mb-12" data-has-more="{{ 'true' if has_more else 'false' }}" {% if not has_more %}hidden{% endif %}>
+    <span id="episodes-sentinel-status" class="text-xs font-semibold text-text-muted" role="status">Loading more episodes…</span>
+    <button id="episodes-retry-btn" type="button" onclick="loadMoreEpisodes()" class="btn-secondary btn-sm" hidden>Retry</button>
 </div>
 
 <!-- Global Action Sheet Modal -->
@@ -582,6 +571,15 @@
         </button>
 
         <div class="h-6 w-px bg-ink/20 shrink-0 mx-1"></div>
+
+        <button onclick="batchDownload()"
+            class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-on-brand text-sm font-bold shadow-lg flex items-center gap-2 transition-all">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download
+        </button>
 
         <button onclick="batchReprocess()"
             class="px-4 py-2 rounded-xl bg-primary-600 hover:bg-primary-500 text-on-brand text-sm font-bold shadow-lg flex items-center gap-2 transition-all">
