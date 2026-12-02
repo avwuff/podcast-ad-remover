@@ -93,6 +93,23 @@ async function run() {
   assert(grid.children[1].textContent.includes('Refreshed'));
   assert(messages.some(m => m.includes('1 succeeded') && m.includes('1 skipped')));
 
+  // At the end of the list: an empty last page adds no "No episodes found"
+  // card, the sentinel and Retry are hidden, and nothing more is requested.
+  const sentinel = w.document.getElementById('episodes-sentinel');
+  calls.length = 0;
+  w.fetch = async (url, options) => {
+    calls.push({url, options});
+    return Response.json({episodes: [], html: '<div class="col-span-full">No episodes found.</div>', total: 2, has_more: false});
+  };
+  await w.fetchEpisodePage(false);
+  assert.equal(grid.children.length, 2);
+  assert(!grid.textContent.includes('No episodes found'));
+  assert.equal(sentinel.hidden, true);
+  assert.equal(w.document.getElementById('episodes-retry-btn').hidden, true);
+  calls.length = 0;
+  await w.loadMoreEpisodes();
+  assert.equal(calls.length, 0, 'no request once the last page is loaded');
+
   // A single download queues straight away, with no confirmation.
   let confirmed = 0;
   w.appConfirm = async () => { confirmed++; return true; };

@@ -253,6 +253,7 @@ dialog::backdrop { background:#0008; }
 .list-actions { flex-wrap: wrap; min-width: 0; }
 .episode-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 160px; max-width: 100%; }
 .episode-playback[hidden], .episode-play [hidden] { display: none !important; }
+#episodes-sentinel[hidden], #episodes-sentinel [hidden] { display: none !important; }
 .episode-playback input { width: 100%; height: 24px; margin: 0; accent-color: var(--primary-500); cursor: pointer; }
 .episode-playback span { font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .episode-playback [data-episode-error]:empty { display: none; }

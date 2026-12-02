@@ -37,7 +37,9 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
             if (sequence !== pageSequence) return;
             const selected = new Set(Array.from(document.querySelectorAll('.episode-checkbox:checked'), cb => cb.value));
             if (reset) grid.replaceChildren();
-            grid.insertAdjacentHTML('beforeend', data.html);
+            // An empty later page renders a "No episodes found." card; never
+            // append that below the episodes already shown.
+            if (reset || data.episodes.length) grid.insertAdjacentHTML('beforeend', data.html);
             formatEpisodeDates(grid);
             currentOffset = (reset ? 0 : currentOffset) + data.episodes.length;
             totalEpisodes = data.total;
@@ -46,7 +48,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
             for (const checkbox of grid.querySelectorAll('.episode-checkbox')) checkbox.checked = selected.has(checkbox.value);
             updateBatchActions();
             if (count) count.textContent = `Showing ${currentOffset} of ${totalEpisodes} matching episodes`;
-            hasMore = Boolean(data.has_more);
+            hasMore = Boolean(data.has_more) && data.episodes.length > 0;
             loadFailed = false;
             const sentinel = document.getElementById('episodes-sentinel');
             if (sentinel) sentinel.hidden = !hasMore;
@@ -97,7 +99,10 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
         sentinelObserver.observe(sentinel);
     }
 
-    function loadMoreEpisodes() { return fetchEpisodePage(retryReset); }
+    function loadMoreEpisodes() {
+        if (!retryReset && !hasMore && !loadFailed) return Promise.resolve();
+        return fetchEpisodePage(retryReset);
+    }
 
     // Re-render the named cards in place, so the list keeps its length and
     // scroll position after an action on a few episodes.
