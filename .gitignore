@@ -40,3 +40,5 @@ debugfiles/
 configurator/offline.zip
 configurator/podcast-ad-remover-skill.zip
 dist/podcast-ad-remover-skill.zip
+
+docker-compose.override.yml
