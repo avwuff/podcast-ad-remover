@@ -5,7 +5,7 @@
 - When adding a podcast from search, the episode count menu now has an **All episodes** choice (stored as the existing "keep all" retention value, 1000).
 - The episode list loads more episodes as you scroll, before they come into view. The **Load More Episodes** button is gone; a **Retry** button appears only if a page fails to load.
 - Downloading, reprocessing or ignoring episodes, and the processing auto-refresh, now update the affected cards in place. The list no longer jumps back to the top. An episode's Download button queues it straight away, without asking for confirmation.
-- The multi-select toolbar on the episode list has a **Download** action. It queues the selected episodes that are not downloaded yet and skips the rest.
+- The multi-select toolbar on the episode list has a **Download** action. It queues the selected episodes that are not downloaded yet, without asking for confirmation, and skips the rest.
 
 - A previous published revision whose folder is missing no longer fails the episode at the last step of publishing.
 - Reprocess (Keep Transcript) finds the episode's saved transcript when its recorded path points at an attempt that was cleaned up, instead of transcribing again.

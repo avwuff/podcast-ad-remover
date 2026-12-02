@@ -199,7 +199,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
     const BATCH_ACTIONS = {
         reprocess: {verb: 'Reprocess', url: id => `/api/episodes/${id}/reprocess`},
         ignore: {verb: 'Ignore and remove files for', url: id => `/api/episodes/${id}/ignore`, danger: true},
-        download: {verb: 'Download and process', url: id => `/episodes/${id}/download`,
+        download: {verb: 'Download and process', url: id => `/episodes/${id}/download`, noConfirm: true,
             eligible: checkbox => DOWNLOADABLE_STATUSES.includes(checkbox.closest('.episode-card')?.dataset.status)},
     };
 
@@ -214,7 +214,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
             return;
         }
         const note = skipped ? ` ${skipped} selected episode(s) are already downloaded or in progress and will be skipped.` : '';
-        if (!await appConfirm(`${spec.verb} ${eligible.length} episode(s)?${note}`, {danger: Boolean(spec.danger)})) return;
+        if (!spec.noConfirm && !await appConfirm(`${spec.verb} ${eligible.length} episode(s)?${note}`, {danger: Boolean(spec.danger)})) return;
         const ids = eligible.map(cb => cb.value);
         const done = [];
         const failed = [];

@@ -75,6 +75,8 @@ async function run() {
   refreshed.querySelector('[data-description-toggle]').textContent = 'Refreshed';
   calls.length = 0;
   messages.length = 0;
+  let batchConfirmed = 0;
+  w.appConfirm = async () => { batchConfirmed++; return true; };
   w.fetch = async (url, options) => {
     calls.push({url, options});
     if (url.includes('/episodes/cards')) return Response.json({cards: {91: refreshed.outerHTML}});
@@ -83,6 +85,7 @@ async function run() {
   await w.batchDownload();
   const posted = calls.filter(c => c.options?.method === 'POST').map(c => c.url);
   assert.deepEqual(posted, ['/episodes/91/download']);
+  assert.equal(batchConfirmed, 0, 'batch download must not ask for confirmation');
   assert(calls.some(c => c.url.includes('/episodes/cards?ids=91')));
   assert(!calls.some(c => /\/episodes\?/.test(c.url)), 'list must not be reloaded');
   assert.equal(grid.children.length, 2);
