@@ -89,6 +89,14 @@ async function run() {
   assert.equal(grid.children[1].dataset.status, 'pending');
   assert(grid.children[1].textContent.includes('Refreshed'));
   assert(messages.some(m => m.includes('1 succeeded') && m.includes('1 skipped')));
+
+  // A single download queues straight away, with no confirmation.
+  let confirmed = 0;
+  w.appConfirm = async () => { confirmed++; return true; };
+  calls.length = 0;
+  await w.downloadEpisode(91);
+  assert.equal(confirmed, 0);
+  assert(calls.some(c => c.url === '/episodes/91/download' && c.options?.method === 'POST'));
   dom.window.close();
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

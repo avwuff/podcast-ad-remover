@@ -275,7 +275,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
 
 
     async function episodeAction(id, url, message, confirmation, method = 'POST', danger = false) {
-        if (!await appConfirm(confirmation, {danger})) return;
+        if (confirmation && !await appConfirm(confirmation, {danger})) return;
         const card = document.getElementById(`card-${id}`);
         card?.setAttribute('aria-busy', 'true');
         try {
@@ -289,7 +289,7 @@ const episodePage = JSON.parse(document.getElementById('episode-page-data').text
         return episodeAction(id, `/api/episodes/${id}`, 'Episode ignored and file removal requested.', 'Ignore this episode and remove its local files?', 'DELETE', true);
     }
     function downloadEpisode(id) {
-        return episodeAction(id, `/episodes/${id}/download`, 'Download queued.', 'Download and process this episode?');
+        return episodeAction(id, `/episodes/${id}/download`, 'Download queued.', null);
     }
 
     function showActionSheet(e, episodeId, hasTranscript, hasReport) {
